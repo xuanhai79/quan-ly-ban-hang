@@ -11,14 +11,22 @@
   }
 
   // ---------- luu tru IndexedDB (du phong localStorage) ----------
+  // IndexedDB tren mot so may (Safari iPhone, trinh duyet loi) mo bi TREO khong bao loi
+  // -> cho toi da 3 giay roi dung localStorage, lan mo app sau thu lai.
+  let HUA_IDB = null;
   function moIDB() {
-    return new Promise((ok, loi) => {
+    if (HUA_IDB) return HUA_IDB;
+    HUA_IDB = new Promise((ok, loi) => {
       if (!window.indexedDB) return loi(new Error('khong co IndexedDB'));
-      const r = indexedDB.open(TEN_DB, 1);
+      const hen = setTimeout(() => loi(new Error('IndexedDB treo')), 3000);
+      let r;
+      try { r = indexedDB.open(TEN_DB, 1); } catch (e) { clearTimeout(hen); return loi(e); }
       r.onupgradeneeded = () => r.result.createObjectStore(KHO);
-      r.onsuccess = () => ok(r.result);
-      r.onerror = () => loi(r.error);
+      r.onsuccess = () => { clearTimeout(hen); ok(r.result); };
+      r.onerror = () => { clearTimeout(hen); loi(r.error); };
     });
+    HUA_IDB.catch(() => {});  // loi / treo: giu nguyen ket qua loi cho ca phien nay, khong cho 3 giay lan nua
+    return HUA_IDB;
   }
   // doc / ghi 1 khoa bat ky (ban_quyen.js dung khoa 'lic')
   async function kvDoc(k) {
@@ -34,16 +42,19 @@
     } catch (e) {}
   }
   async function docLuu() {
+    // doc ca IndexedDB lan ban du phong localStorage, lay ban MOI hon (phien lon hon) -> khong mat du lieu khi IndexedDB luc duoc luc khong
+    let a = null, b = null;
     try {
       const db = await moIDB();
-      return await new Promise((ok, loi) => {
+      a = await new Promise((ok, loi) => {
         const r = db.transaction(KHO, 'readonly').objectStore(KHO).get('db');
         r.onsuccess = () => ok(r.result || null);
         r.onerror = () => loi(r.error);
       });
-    } catch (e) {
-      try { const s = localStorage.getItem('qlbh_db'); return s ? JSON.parse(s) : null; } catch (e2) { return null; }
-    }
+    } catch (e) {}
+    try { const s = localStorage.getItem('qlbh_db'); b = s ? JSON.parse(s) : null; } catch (e) {}
+    if (a && b) return (b.phien || 0) > (a.phien || 0) ? b : a;
+    return a || b;
   }
   async function ghiLuu() {
     const ban = JSON.parse(JSON.stringify(DB));
@@ -54,6 +65,7 @@
         t.objectStore(KHO).put(ban, 'db');
         t.oncomplete = ok; t.onerror = () => loi(t.error);
       });
+      try { localStorage.removeItem('qlbh_db'); } catch (e2) {}  // IndexedDB da co ban moi nhat
     } catch (e) {
       try { localStorage.setItem('qlbh_db', JSON.stringify(ban)); } catch (e2) { throw new Error('Không lưu được vào điện thoại (bộ nhớ đầy?)'); }
     }
