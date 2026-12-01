@@ -8,6 +8,7 @@
   const NGAY_THU = 3;
   const ZALO = '0393 426 168';
   const GOI = {0: 'Dùng thử', 1: 'Pro', 2: 'Doanh nghiệp'};
+  const GIA = [['1 tháng', '200.000đ'], ['1 năm', '2.000.000đ']];  // ong chu chot 01/12
 
   // ---------- Ed25519 kiem chu ky (BigInt, toa do mo rong) ----------
   const q = 2n ** 255n - 19n;
@@ -150,6 +151,7 @@
       <div style="margin-top:10px;font-weight:700">Mã máy của điện thoại này</div>
       <div class="bq_may" id="bq_may">${LIC.ma_may}</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button id="bq_chep">📋 Chép mã máy</button><a id="bq_zalo" href="https://zalo.me/${ZALO.replace(/\s/g, '')}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;border-radius:10px;background:#0068ff;color:#fff;font-weight:700;text-decoration:none;min-height:46px">💬 Zalo mua key</a></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">${GIA.map(([t, g]) => `<div style="border:2px solid #d9e2df;border-radius:10px;padding:8px;text-align:center"><div style="font-size:14px;color:#5f6d68">Key ${t}</div><div style="font-size:19px;font-weight:800;color:#0f4c45">${g}</div></div>`).join('')}</div>
       <div style="font-size:14px;color:#5f6d68;margin-top:8px">Gửi mã máy qua Zalo / gọi <a href="tel:${ZALO.replace(/\s/g, '')}"><b>${ZALO}</b></a> để nhận key.</div></div>
       <div class="bq_the"><label style="font-weight:700;display:block;margin-bottom:6px">Nhập key</label>
       <textarea id="bq_key" placeholder="BH-XXXXX-XXXXX-..." autocomplete="off" autocapitalize="characters" spellcheck="false"></textarea>
