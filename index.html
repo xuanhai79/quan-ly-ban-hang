@@ -150,6 +150,13 @@ h2{font-size:20px;margin:16px 0 8px}
 .dai button{min-height:38px;font-size:14px;padding:5px 10px}
 #nut_cai{display:none;min-height:36px;padding:4px 10px;background:#1e6b62;color:#fff;font-size:14px}
 .cuc-bo #nut_cai{display:inline-block}
+#nut_app{display:none;min-height:36px;padding:4px 10px;background:#f2b632;color:#1b2421;font-size:14px;font-weight:700}
+.cuc-bo.chua-cai #nut_app{display:inline-block}
+@media(max-width:400px){.dau h1{font-size:16px}#nut_app,#nut_cai{padding:4px 7px;font-size:13px}}
+.buoc{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid #edf1f0;font-size:16px}
+.buoc:first-child{border-top:0}
+.buoc b.so{flex:none;width:28px;height:28px;border-radius:50%;background:var(--dam);color:#fff;display:flex;align-items:center;justify-content:center}
+.bieu-tuong{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:26px;padding:0 6px;border:2px solid #9bb;border-radius:7px;font-weight:800;background:#fff}
 .cuc-bo #cham{display:none}
 .trong{padding:26px 10px;text-align:center;color:var(--phu)}
 .nut-noi{position:fixed;right:16px;bottom:calc(150px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:50%;font-size:32px;line-height:1;padding:0;z-index:25;box-shadow:0 4px 14px rgba(0,0,0,.25)}
@@ -170,6 +177,7 @@ table.ls td{padding:6px 4px;border-top:1px solid #edf1f0;vertical-align:top}
 <header>
   <div class="dau">
     <h1>QUẢN LÝ BÁN HÀNG<small id="tom_tat">Đang tải…</small></h1>
+    <button id="nut_app" title="Cài app vào điện thoại">📲 Cài app</button>
     <button id="nut_cai" title="Sao lưu dữ liệu">💾 Sao lưu</button>
     <span class="cham" id="cham" title="Kết nối máy chủ"></span>
   </div>
@@ -717,8 +725,8 @@ const DA_CAI = window.matchMedia('(display-mode: standalone)').matches || naviga
 function veDaiBao() {
   const n = $('#dai_bao'); if (!n || !window.CUC_BO || !S) return;
   let h = '';
-  if (LA_IOS && !DA_CAI && !doc('bo_nhac_cai'))
-    h += `<div class="dai vang"><span>📲 iPhone: bấm nút <b>Chia sẻ</b> ⬆️ → <b>Thêm vào MH chính</b>, rồi mở app từ biểu tượng đó. Mở bằng Safari thường, iPhone có thể tự xoá dữ liệu sau 7 ngày không dùng.</span><button data-bo="bo_nhac_cai">Đã hiểu</button></div>`;
+  if (!DA_CAI && !doc('bo_nhac_cai'))
+    h += `<div class="dai vang"><span>📲 <b>Cài app vào điện thoại</b> để có biểu tượng ngoài màn hình, mở nhanh${LA_IOS ? ', iPhone không tự xoá dữ liệu' : ''}.</span><button class="chinh" data-cai="1">Cài app</button><button data-bo="bo_nhac_cai">Để sau</button></div>`;
   const coDL = S.giao_dich.length > 0;
   const lan = S.sao_luu_luc ? S.sao_luu_luc.slice(0, 10) : '';
   const lau = !lan || (new Date(homNay()) - new Date(lan)) / 864e5 >= 7;
@@ -728,6 +736,7 @@ function veDaiBao() {
   n.style.display = h ? '' : 'none';
   n.querySelectorAll('[data-bo]').forEach(b => b.onclick = () => { ghi(b.dataset.bo, b.dataset.bo === 'hoan_nhac' ? homNay() : '1'); veDaiBao(); });
   n.querySelectorAll('[data-sl]').forEach(b => b.onclick = moSaoLuu);
+  n.querySelectorAll('[data-cai]').forEach(b => b.onclick = caiApp);
 }
 function moSaoLuu() {
   const lan = S && S.sao_luu_luc;
@@ -757,7 +766,70 @@ function moSaoLuu() {
     };
   });
 }
-if (window.CUC_BO) { document.documentElement.classList.add('cuc-bo'); $('#nut_cai').onclick = moSaoLuu; }
+// ---------- cai app vao dien thoai ----------
+// Android Chrome / Edge / Samsung: bat su kien beforeinstallprompt -> bam nut la hien hop cai that.
+// iPhone (Safari khong co hop cai) va trinh duyet trong Zalo / Facebook / TikTok (khong cai duoc): hien huong dan tung buoc.
+let HOI_CAI = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); HOI_CAI = e; });
+window.addEventListener('appinstalled', () => { HOI_CAI = null; document.documentElement.classList.remove('chua-cai'); ghi('bo_nhac_cai', '1'); bao('Đã cài app — mở bằng biểu tượng Bán Hàng ngoài màn hình'); veDaiBao(); });
+function trinhDuyet() {
+  const u = navigator.userAgent;
+  if (/Zalo/i.test(u)) return 'Zalo';
+  if (/FBAN|FBAV|FB_IAB|FBIOS|Messenger/i.test(u)) return 'Facebook';
+  if (/Instagram/i.test(u)) return 'Instagram';
+  if (/musical_ly|BytedanceWebview|TikTok/i.test(u)) return 'TikTok';
+  if (LA_IOS) return /CriOS/.test(u) ? 'ios-chrome' : /FxiOS|EdgiOS|OPiOS/.test(u) ? 'ios-khac' : 'safari';
+  if (/SamsungBrowser/i.test(u)) return 'samsung';
+  if (/coc_coc|CocCoc/i.test(u)) return 'coccoc';
+  return /Android/i.test(u) ? 'android' : 'may-tinh';
+}
+async function caiApp() {
+  if (HOI_CAI) {
+    HOI_CAI.prompt();
+    try { const r = await HOI_CAI.userChoice; if (r.outcome === 'accepted') return; } catch (e) {}
+    HOI_CAI = null;
+  }
+  const td = trinhDuyet(), link = location.href.split('#')[0].split('?')[0];
+  const B = (n, chu) => `<div class="buoc"><b class="so">${n}</b><div>${chu}</div></div>`;
+  const chep = `<div class="the"><div class="muted" style="font-size:14px;margin-bottom:6px">Hoặc chép link rồi dán vào ${LA_IOS ? 'Safari' : 'Chrome'}:</div><div style="word-break:break-all;font-weight:700">${esc(link)}</div><button class="chinh" id="chep_link" style="width:100%;margin-top:8px">📋 Chép link</button></div>`;
+  let h = '';
+  if (['Zalo', 'Facebook', 'Instagram', 'TikTok'].includes(td)) {
+    h = `<div class="ket-qua no">Bạn đang mở link bên trong <b>${td}</b> — trong ${td} KHÔNG cài app được. Phải mở bằng ${LA_IOS ? '<b>Safari</b>' : '<b>Chrome</b>'}.</div>
+      <div class="the">${B(1, `Bấm nút <span class="bieu-tuong">⋯</span> hoặc <span class="bieu-tuong">⋮</span> ở <b>góc trên bên phải</b>.`)}
+      ${B(2, `Chọn <b>"Mở bằng trình duyệt"</b> ${LA_IOS ? '/ <b>"Mở trong Safari"</b>' : '/ <b>"Mở bằng Chrome"</b>'}.`)}
+      ${B(3, 'Trang mở lại trong trình duyệt → bấm nút <b>📲 Cài app</b> lần nữa.')}</div>${chep}`;
+  } else if (td === 'safari') {
+    h = `<div class="the">${B(1, 'Bấm nút <b>Chia sẻ</b> <span class="bieu-tuong">⬆️</span> ở <b>giữa thanh dưới cùng</b> (iPhone mới: bấm <span class="bieu-tuong">⋯</span> cạnh ô địa chỉ trước rồi chọn Chia sẻ).')}
+      ${B(2, 'Kéo danh sách lên, bấm <b>"Thêm vào MH chính"</b> <span class="bieu-tuong">＋</span>.')}
+      ${B(3, 'Bấm <b>"Thêm"</b> ở góc trên bên phải.')}
+      ${B(4, 'Ra màn hình chính, mở app bằng biểu tượng <b>Bán Hàng</b>. Lần sau cứ mở bằng biểu tượng này.')}</div>`;
+  } else if (td === 'ios-chrome' || td === 'ios-khac') {
+    h = `<div class="the">${B(1, 'Bấm nút <b>Chia sẻ</b> <span class="bieu-tuong">⬆️</span> ở <b>trên cùng bên phải</b>, cạnh ô địa chỉ.')}
+      ${B(2, 'Chọn <b>"Thêm vào MH chính"</b>, rồi bấm <b>"Thêm"</b>.')}
+      ${B(3, 'Không thấy dòng đó (iPhone cũ) thì mở link bằng <b>Safari</b> rồi làm lại.')}</div>${chep}`;
+  } else if (td === 'samsung') {
+    h = `<div class="the">${B(1, 'Bấm nút <span class="bieu-tuong">≡</span> ở <b>góc dưới bên phải</b>.')}
+      ${B(2, 'Chọn <b>"Thêm trang vào"</b> → <b>"Màn hình chờ"</b> / <b>"Màn hình chính"</b>.')}
+      ${B(3, 'Bấm <b>"Thêm"</b>. Mở app bằng biểu tượng <b>Bán Hàng</b> mới có.')}</div>`;
+  } else if (td === 'may-tinh') {
+    h = `<div class="the">${B(1, 'Máy tính (Chrome / Edge): bấm biểu tượng cài ở <b>cuối ô địa chỉ</b>, hoặc menu <span class="bieu-tuong">⋮</span> → <b>"Cài đặt trang này dưới dạng ứng dụng"</b>.')}
+      ${B(2, 'App làm cho điện thoại: mở link trên điện thoại để cài.')}</div>${chep}`;
+  } else {
+    h = `<div class="the">${B(1, `Bấm nút <span class="bieu-tuong">⋮</span> ở <b>góc trên bên phải</b> ${td === 'coccoc' ? 'Cốc Cốc' : 'Chrome'}.`)}
+      ${B(2, 'Chọn <b>"Thêm vào màn hình chính"</b> hoặc <b>"Cài đặt ứng dụng"</b>.')}
+      ${B(3, 'Bấm <b>"Cài đặt"</b> / <b>"Thêm"</b>. Mở app bằng biểu tượng <b>Bán Hàng</b> mới có.')}</div>${chep}`;
+  }
+  moHop('📲 Cài app vào điện thoại', h, () => {
+    const c = $('#chep_link');
+    if (c) c.onclick = async () => { try { await navigator.clipboard.writeText(link); bao('Đã chép link'); } catch (e) { prompt('Chép link này:', link); } };
+  });
+}
+if (window.CUC_BO) {
+  document.documentElement.classList.add('cuc-bo');
+  if (!DA_CAI) document.documentElement.classList.add('chua-cai');
+  $('#nut_cai').onclick = moSaoLuu;
+  $('#nut_app').onclick = caiApp;
+}
 const _taiLai = taiLai;
 taiLai = async function () { await _taiLai(); veDaiBao(); };
 ve();
