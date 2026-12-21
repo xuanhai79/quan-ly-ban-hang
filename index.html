@@ -157,6 +157,11 @@ h2{font-size:20px;margin:16px 0 8px}
 .kho-dong .ten{flex:1;min-width:0}
 .kho-dong .ten b{display:block;font-size:17px}
 .kho-dong .sl{font-size:22px;font-weight:800;text-align:right;white-space:nowrap}
+.nhan-het{display:inline-block;font-size:12.5px;font-weight:700;padding:1px 8px;border-radius:999px;margin-left:6px;vertical-align:2px}
+.nhan-het.het{background:#fde3e1;color:#b3261e}.nhan-het.sap{background:#fff0d6;color:#a35b00}
+.kho-dong .sl.sap{color:#c06a00}
+.dem-het{display:inline-block;min-width:19px;height:19px;line-height:19px;border-radius:10px;background:#e8590c;color:#fff;font-size:12px;font-weight:800;padding:0 5px;margin-left:4px;font-style:normal}
+@media(max-width:759px){.dem-het{position:absolute;margin:-6px 0 0 18px}}
 .kho-dong .sl small{font-size:14px;font-weight:600;color:var(--phu)}
 .am{color:var(--chi)}
 /* cong no */
@@ -246,10 +251,11 @@ table.ls td{padding:6px 4px;border-top:1px solid #edf1f0;vertical-align:top}
     <button data-v="bangke"><b>📒</b>Bảng kê</button>
     <button data-v="ghi"><b>✍️</b>Ghi</button>
     <button data-v="congno"><b>💰</b>Công nợ</button>
-    <button data-v="kho"><b>📦</b>Kho</button>
+    <button data-v="kho" style="position:relative"><b>📦</b>Kho<i class="dem-het" id="dem_het" style="display:none"></i></button>
   </nav>
 </header>
 <div id="dai_bao" style="padding:10px 12px 0;display:none"></div>
+<div id="dai_het" style="padding:10px 12px 0;display:none"></div>
 <main id="main"></main>
 <div id="hop_cho"></div>
 
@@ -334,7 +340,7 @@ $('#tab').addEventListener('click', e => {
 function moView(v) {
   VIEW = v; ghi('view', v);
   if (v === 'ghi' && !FORM) FORM = formMoi();
-  ve(); window.scrollTo(0, 0);
+  ve(); veDaiHet(); window.scrollTo(0, 0);
 }
 
 function tomTat() {
@@ -655,7 +661,7 @@ function taoMaNoiBo() {
 }
 async function ganMaMoi(h) {
   const m = taoMaNoiBo();
-  await api('/api/hang/' + h.id, 'PUT', {ten: h.ten, don_vi: h.don_vi, so_luong: h.so_luong, gia_ban: h.gia_ban || 0, gia_nhap: h.gia_nhap || 0, ghi_chu: h.ghi_chu || '', ma_vach: m});
+  await api('/api/hang/' + h.id, 'PUT', {ten: h.ten, don_vi: h.don_vi, so_luong: h.so_luong, gia_ban: h.gia_ban || 0, gia_nhap: h.gia_nhap || 0, ghi_chu: h.ghi_chu || '', ma_vach: m, bao_het: h.bao_het === undefined ? null : h.bao_het});
   return m;
 }
 function htmlTem(ds, kho, coGia) {
@@ -787,7 +793,7 @@ function chonHang(F, dienGia) {
   const h = timHang(F.ten_hang);
   const xt = $('#xt_kho'); if (!xt) return;
   if (!h) { xt.innerHTML = F.ten_hang.trim() ? '➕ Hàng mới — sẽ tự thêm vào kho' : ''; return; }
-  xt.innerHTML = `Trong kho: <b class="${h.so_luong < 0 ? 'am' : ''}">${sl(h.so_luong)} ${esc(h.don_vi)}</b>`;
+  xt.innerHTML = `Trong kho: <b class="${h.so_luong < 0 ? 'am' : ''}">${sl(h.so_luong)} ${esc(h.don_vi)}</b>${nhanHet(h)}`;
   if (dienGia) {
     $('#f_dv').value = F.don_vi = h.don_vi; doiDV(F);
     const g = F.kieu === 'ban' ? h.gia_ban : h.gia_nhap;
@@ -853,6 +859,8 @@ function veGhi(giuChu = true) {
     kq.innerHTML = `✅ Đã lưu: ${than.kieu === 'ban' ? 'bán' : 'nhập'} ${sl(than.so_luong)} ${esc(than.don_vi)} ${esc(than.ten_hang)} = ${tien(than.thanh_tien)} đ<br>` +
       (no > 0.5 ? `${than.kieu === 'ban' ? esc(ten) + ' đang nợ mình' : 'Mình đang nợ ' + esc(ten)}: <b>${tien(no)} đ</b>` : `${esc(ten)}: không còn nợ`);
     const dtLuu = S.doi_tac.find(x => bo_dau(x.ten) === bo_dau(ten));
+    const hLuu = timHang(than.ten_hang), tt = tinhTrangKho(hLuu);
+    if (than.kieu === 'ban' && tt) { kq.innerHTML += `<div style="margin-top:8px;color:#a35b00;font-weight:700">⚠ ${esc(hLuu.ten)} ${tt === 'het' ? 'đã HẾT hàng' : 'sắp hết'}: còn ${sl(hLuu.so_luong)} ${esc(hLuu.don_vi)} — nhập thêm nhé</div>`; setTimeout(() => bao(`⚠ ${hLuu.ten} ${tt === 'het' ? 'hết hàng' : 'sắp hết'}: còn ${sl(hLuu.so_luong)} ${hLuu.don_vi}`, 1), 300); }
     if (than.kieu === 'ban' && dtLuu) kq.innerHTML += `<div style="margin-top:8px"><button class="nut-hd" data-hd="${dtLuu.id}|${than.ngay}">🧾 In hoá đơn cho ${esc(ten)}</button></div>`;
     ganNutHD();
     bao('Đã lưu');
@@ -1123,13 +1131,18 @@ function moNguoi(id, kq) {
 
 // ---------- KHO ----------
 function veKho() {
-  const ds = S.hang;
+  const het = dsSapHet();
+  if (!het.length) KHO_LOC = '';
+  const ds = KHO_LOC === 'het' ? het : S.hang;
   $('#main').innerHTML = `<div class="hang-ngang" style="margin-bottom:12px"><div class="o-quet" style="flex:1;min-width:200px"><input id="tim_kho" placeholder="🔍 Tìm hàng / mã vạch…"><button type="button" class="nut-quet" id="kho_quet" title="Quét mã tìm hàng">📷</button></div><button class="chinh" id="them_hang">➕ Thêm hàng</button><button id="nut_tem">🏷 In tem mã vạch</button><button id="nut_ch">🏪 Cửa hàng / logo</button></div>
-    <div class="the">${ds.length ? ds.map(x => `<div class="kho-dong" data-h="${x.id}"><div class="ten"><b>${esc(x.ten)}</b>${x.ma_vach ? `<span class="ma-vach">▮▯▮ ${esc(x.ma_vach)}</span><br>` : ''}<span class="muted" style="font-size:14px">${x.gia_ban ? 'Giá bán ' + tien(x.gia_ban) + '/' + esc(x.don_vi) : ''}${x.gia_ban && x.gia_nhap ? ' · ' : ''}${x.gia_nhap ? 'Giá nhập ' + tien(x.gia_nhap) + '/' + esc(x.don_vi) : ''}${x.ghi_chu ? ' · ' + esc(x.ghi_chu) : ''}</span></div><div class="sl ${x.so_luong < 0 ? 'am' : ''}">${sl(x.so_luong)} <small>${esc(x.don_vi)}</small></div></div>`).join('') : '<div class="trong">Kho chưa có hàng. Bấm ➕ Thêm hàng, hoặc ghi bán / nhập thì hàng tự vào kho.</div>'}</div>
+    ${het.length ? `<div class="dai cam" style="margin-bottom:12px;flex-wrap:wrap"><span style="min-width:200px">⚠ <b>${het.length} món sắp hết / hết hàng</b> (mức báo: còn ≤ ${mucChung() < 0 ? 'tắt' : sl(mucChung())})</span><span class="chip ${KHO_LOC === 'het' ? 'on' : ''}" id="loc_het">${KHO_LOC === 'het' ? '✓ Chỉ hàng sắp hết' : 'Chỉ xem hàng sắp hết'}</span><span class="chip" id="muc_chung">⚙ Mức báo</span></div>` : `<div style="text-align:right;margin:-4px 0 8px"><span class="chip" id="muc_chung">⚙ Mức báo sắp hết: còn ≤ ${mucChung() < 0 ? 'tắt' : sl(mucChung())}</span></div>`}
+    <div class="the">${ds.length ? ds.map(x => `<div class="kho-dong" data-h="${x.id}"><div class="ten"><b>${esc(x.ten)}${nhanHet(x)}</b>${x.ma_vach ? `<span class="ma-vach">▮▯▮ ${esc(x.ma_vach)}</span><br>` : ''}<span class="muted" style="font-size:14px">${x.gia_ban ? 'Giá bán ' + tien(x.gia_ban) + '/' + esc(x.don_vi) : ''}${x.gia_ban && x.gia_nhap ? ' · ' : ''}${x.gia_nhap ? 'Giá nhập ' + tien(x.gia_nhap) + '/' + esc(x.don_vi) : ''}${x.ghi_chu ? ' · ' + esc(x.ghi_chu) : ''}</span></div><div class="sl ${x.so_luong < 0 ? 'am' : (tinhTrangKho(x) ? 'sap' : '')}">${sl(x.so_luong)} <small>${esc(x.don_vi)}</small></div></div>`).join('') : '<div class="trong">Kho chưa có hàng. Bấm ➕ Thêm hàng, hoặc ghi bán / nhập thì hàng tự vào kho.</div>'}</div>
     <p class="muted" style="font-size:14px">Bán ra tự trừ kho, nhập vào tự cộng kho. Số âm (màu đỏ) = bán nhiều hơn trong kho, hãy kiểm lại.</p>`;
   $('#them_hang').onclick = () => moHang(null);
   $('#nut_ch').onclick = () => moCuaHang();
   $('#nut_tem').onclick = () => moInTem();
+  $('#muc_chung').onclick = moMucChung;
+  if ($('#loc_het')) $('#loc_het').onclick = () => { KHO_LOC = KHO_LOC === 'het' ? '' : 'het'; veKho(); };
   $('#kho_quet').onclick = async () => {
     const ma = await quetMa(); if (!ma) return;
     const h = hangTheoMa(ma);
@@ -1148,6 +1161,7 @@ function moHang(id, maMoi) {
       <div class="c2m"><div><label>Số lượng trong kho</label><input id="h_sl" inputmode="decimal" value="${sl(x.so_luong)}"></div><div><label>Đơn vị tính</label><input id="h_dv" autocomplete="off" placeholder="gõ hoặc chọn dưới" value="${esc(x.don_vi)}"></div></div>
       <div class="dv-chon" id="dv_chon2"></div>
       <div class="c2m"><div><label id="l_gb">Giá bán / 1 ${esc(x.don_vi)}</label><input id="h_gb" inputmode="decimal" value="${x.gia_ban ? tien(x.gia_ban) : ''}"></div><div><label id="l_gn">Giá nhập / 1 ${esc(x.don_vi)}</label><input id="h_gn" inputmode="decimal" value="${x.gia_nhap ? tien(x.gia_nhap) : ''}"></div></div>
+      <div class="c2m"><div><label>Báo sắp hết khi còn ≤</label><input id="h_bh" inputmode="decimal" value="${x.bao_het !== null && x.bao_het !== undefined && x.bao_het >= 0 ? sl(x.bao_het) : ''}" placeholder="theo mức chung (${mucChung() < 0 ? 'tắt' : sl(mucChung())})"></div><div style="display:flex;align-items:flex-end"><label style="display:flex;gap:8px;align-items:center;font-size:15px;color:var(--chu);margin:0 0 12px"><input type="checkbox" id="h_kbh" style="width:24px;height:24px;min-height:0" ${x.bao_het < 0 && x.bao_het !== null ? 'checked' : ''}> Không báo món này</label></div></div>
       <div><label>Ghi chú</label><input id="h_gc" value="${esc(x.ghi_chu)}"></div>
       <button class="chinh" id="h_luu" style="min-height:56px">💾 Lưu</button>
       ${id ? `<button id="h_tem">🏷 ${x.ma_vach ? 'In tem mã vạch' : 'Tạo mã vạch + in tem'}</button>` : ''}
@@ -1163,7 +1177,9 @@ function moHang(id, maMoi) {
     $('#h_luu').onclick = async () => {
       const s = docSL($('#h_sl').value), gb = docTien($('#h_gb').value), gn = docTien($('#h_gn').value);
       if (isNaN(s) || isNaN(gb) || isNaN(gn)) return bao('Số chưa đúng', 1);
-      const than = {ten: $('#h_ten').value, don_vi: $('#h_dv').value.trim() || 'kg', so_luong: s, gia_ban: gb || 0, gia_nhap: gn || 0, ghi_chu: $('#h_gc').value, ma_vach: $('#h_ma').value.trim()};
+      const bhs = $('#h_bh').value.trim(), bh = $('#h_kbh').checked ? -1 : (bhs === '' ? null : docSL(bhs));
+      if (bh !== null && isNaN(bh)) return bao('Mức báo sắp hết chưa đúng', 1);
+      const than = {bao_het: bh, ten: $('#h_ten').value, don_vi: $('#h_dv').value.trim() || 'kg', so_luong: s, gia_ban: gb || 0, gia_nhap: gn || 0, ghi_chu: $('#h_gc').value, ma_vach: $('#h_ma').value.trim()};
       try { await api(id ? '/api/hang/' + id : '/api/hang', id ? 'PUT' : 'POST', than); await taiLai(); dongHop(); bao('Đã lưu'); } catch (e) { bao(e.message, 1); }
     };
     if (id) $('#h_tem').onclick = () => moInTem([id]);
@@ -1181,6 +1197,45 @@ if (LOC.kieu === 'chon') LOC.kieu = 'thang';
 // ---------- ban dien thoai: sao luu, nhac cai len man hinh chinh ----------
 const LA_IOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const DA_CAI = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+// ---------- BAO SAP HET HANG (21/12) ----------
+// muc bao tung hang (bao_het): trong = theo muc chung, -1 = khong bao; muc chung luu theo trinh duyet (mac dinh 5)
+function mucChung() { const c = doc('bao_het_chung'); return c === null || c === '' || isNaN(+c) ? 5 : +c; }
+function mucBao(h) { return h && h.bao_het !== null && h.bao_het !== undefined && h.bao_het !== '' ? +h.bao_het : mucChung(); }
+function tinhTrangKho(h) { if (!h) return ''; const m = mucBao(h); if (m < 0) return ''; if (h.so_luong <= 0) return 'het'; if (h.so_luong <= m) return 'sap'; return ''; }
+const dsSapHet = () => S ? S.hang.filter(h => tinhTrangKho(h)).sort((a, b) => a.so_luong - b.so_luong) : [];
+function nhanHet(h) { const t = tinhTrangKho(h); return t ? `<span class="nhan-het ${t}">${t === 'het' ? 'Hết hàng' : 'Sắp hết'}</span>` : ''; }
+function veDemHet() {
+  const d = $('#dem_het'); if (!d) return;
+  const n = dsSapHet().length;
+  d.textContent = n; d.style.display = n ? '' : 'none';
+}
+function veDaiHet() {
+  veDemHet();
+  const n = $('#dai_het'); if (!n || !S) return;
+  const ds = dsSapHet();
+  if (!ds.length || doc('an_het') === homNay() || VIEW === 'kho') { n.style.display = 'none'; n.innerHTML = ''; return; }
+  const ten = ds.slice(0, 4).map(h => `<b>${esc(h.ten)}</b> (${sl(h.so_luong)} ${esc(h.don_vi)})`).join(', ') + (ds.length > 4 ? ` và ${ds.length - 4} món khác` : '');
+  n.innerHTML = `<div class="dai cam"><span>⚠ <b>${ds.length} món sắp hết / hết hàng</b>: ${ten}. Nhập thêm hàng nhé.</span><button class="chinh" id="het_xem">Xem kho</button><button id="het_an">Để sau</button></div>`;
+  n.style.display = '';
+  $('#het_xem').onclick = () => { KHO_LOC = 'het'; moView('kho'); };
+  $('#het_an').onclick = () => { ghi('an_het', homNay()); veDaiHet(); };
+}
+let KHO_LOC = '';
+function moMucChung() {
+  const c = mucChung();
+  moHop('⚙ Mức báo sắp hết hàng', `<div class="luoi">
+    <div class="muted" style="font-size:15px">Món nào còn ít hơn hoặc bằng số này thì app báo <b>Sắp hết</b> (còn 0 hoặc âm thì báo <b>Hết hàng</b>). Từng món có thể đặt mức riêng trong hộp của món đó.</div>
+    <div><label>Báo khi còn ≤</label><input id="mc_so" inputmode="decimal" value="${c < 0 ? '' : sl(c)}" placeholder="vd: 5"></div>
+    <label style="display:flex;gap:8px;align-items:center;font-size:16px;color:var(--chu)"><input type="checkbox" id="mc_tat" style="width:24px;height:24px;min-height:0" ${c < 0 ? 'checked' : ''}> Tắt báo cho các món dùng mức chung</label>
+    <button class="chinh" id="mc_luu" style="min-height:56px">💾 Lưu</button></div>`, () => {
+    $('#mc_luu').onclick = () => {
+      let v = $('#mc_tat').checked ? -1 : docSL($('#mc_so').value);
+      if (!$('#mc_tat').checked && (isNaN(v) || $('#mc_so').value.trim() === '')) return bao('Nhập số', 1);
+      ghi('bao_het_chung', String(v)); ghi('an_het', ''); dongHop(); ve(); veDaiHet(); bao('Đã lưu mức báo');
+    };
+  });
+}
+
 function veDaiBao() {
   const n = $('#dai_bao'); if (!n || !window.CUC_BO || !S) return;
   let h = '';
@@ -1290,7 +1345,7 @@ if (window.CUC_BO) {
   $('#nut_app').onclick = caiApp;
 }
 const _taiLai = taiLai;
-taiLai = async function () { await _taiLai(); veDaiBao(); };
+taiLai = async function () { await _taiLai(); veDaiBao(); veDaiHet(); };
 ve();
 taiLai();
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').then(reg => dangKyCapNhat(reg)).catch(() => {});

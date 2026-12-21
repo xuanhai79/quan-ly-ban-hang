@@ -111,6 +111,7 @@
     return id;
   }
   // ma vach (21/12): hang cu chua co truong nay = ''
+  const baoHet = v => (v === null || v === undefined || v === '' || isNaN(Number(v))) ? null : Number(v);
   const chuanMa = m => String(m || '').replace(/\s+/g, '');
   const trungMa = (ma, boId) => ma ? DB.hang.find(h => h.ma_vach === ma && h.id !== boId) : null;
   function ganMaVach(h, ma) { ma = chuanMa(ma); if (ma && h && !h.ma_vach && !trungMa(ma, h.id)) h.ma_vach = ma; }
@@ -223,7 +224,7 @@
       if (DB.hang.some(h => khoaTen(h.ten) === khoaTen(ten))) throw Loi(`Kho đã có '${ten}'`);
       const ma = chuanMa(b.ma_vach), tr = trungMa(ma); if (tr) throw Loi(`Mã vạch này đã gắn cho '${tr.ten}'`);
       const id = moiId('hang');
-      DB.hang.push({id, ten, don_vi: chuan(b.don_vi) || 'kg', so_luong: Number(b.so_luong || 0), gia_ban: so(b.gia_ban, 'giá'), gia_nhap: so(b.gia_nhap, 'giá'), ghi_chu: chuan(b.ghi_chu), ma_vach: ma});
+      DB.hang.push({id, ten, don_vi: chuan(b.don_vi) || 'kg', so_luong: Number(b.so_luong || 0), gia_ban: so(b.gia_ban, 'giá'), gia_nhap: so(b.gia_nhap, 'giá'), ghi_chu: chuan(b.ghi_chu), ma_vach: ma, bao_het: baoHet(b.bao_het)});
       return {ok: true, id, _ghi: true};
     }],
     ['PUT', /^\/api\/hang\/(\d+)$/, (m, b) => {
@@ -231,7 +232,7 @@
       if (DB.hang.some(h => khoaTen(h.ten) === khoaTen(ten) && h.id !== +m[1])) throw Loi(`Kho đã có '${ten}'`);
       const h = timId('hang', +m[1]); if (!h) throw Loi('Không thấy hàng này');
       const ma = chuanMa(b.ma_vach), tr = trungMa(ma, h.id); if (tr) throw Loi(`Mã vạch này đã gắn cho '${tr.ten}'`);
-      Object.assign(h, {ten, don_vi: chuan(b.don_vi) || 'kg', so_luong: Number(b.so_luong || 0), gia_ban: so(b.gia_ban, 'giá'), gia_nhap: so(b.gia_nhap, 'giá'), ghi_chu: chuan(b.ghi_chu), ma_vach: ma});
+      Object.assign(h, {ten, don_vi: chuan(b.don_vi) || 'kg', so_luong: Number(b.so_luong || 0), gia_ban: so(b.gia_ban, 'giá'), gia_nhap: so(b.gia_nhap, 'giá'), ghi_chu: chuan(b.ghi_chu), ma_vach: ma, bao_het: baoHet(b.bao_het)});
       return {ok: true, _ghi: true};
     }],
     ['DELETE', /^\/api\/hang\/(\d+)$/, m => {

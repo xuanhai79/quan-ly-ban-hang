@@ -1,6 +1,6 @@
 // Service worker ban dien thoai: luu het app de mo duoc khi KHONG co mang.
 // Mo app: tra ngay ban da luu, dong thoi tai ban moi ve cho lan mo sau.
-const KHO = 'banhang-dt-916c4fe885';
+const KHO = 'banhang-dt-6d0221522e';
 const LUU = ["./", "index.html", "cuc_bo.js", "ban_quyen.js", "manifest.webmanifest", "zxing.min.js", "icons/apple-touch-icon.png", "icons/favicon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-192.png", "icons/maskable-512.png"];
 self.addEventListener('install', e => {
   // cache:'reload' = bo qua bo nho trinh duyet (GitHub Pages cho giu 10 phut) -> luon lay dung ban moi
