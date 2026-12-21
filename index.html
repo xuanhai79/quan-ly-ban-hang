@@ -128,6 +128,14 @@ h2{font-size:20px;margin:16px 0 8px}
 .phien-ban{font-size:11.5px;opacity:.7}
 .xem-truoc{font-size:15px;margin-top:4px;min-height:20px}
 /* kho */
+.o-quet{display:flex;gap:6px}.o-quet input{flex:1;min-width:0}
+.nut-quet{flex:none;min-width:54px;padding:4px 10px;font-size:22px;background:var(--dam);color:#fff}
+#man_quet{position:fixed;inset:0;z-index:400;background:#000;display:flex;flex-direction:column}
+#man_quet video{flex:1;width:100%;object-fit:cover;min-height:0}
+#man_quet .khung{position:absolute;left:8%;right:8%;top:32%;height:26%;border:3px solid #5fe07a;border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,.35);pointer-events:none}
+#man_quet .duoi{padding:12px 14px max(14px,env(safe-area-inset-bottom));background:#111;color:#fff;display:grid;gap:8px;text-align:center}
+#man_quet .duoi input{background:#fff}
+.ma-vach{font:12.5px ui-monospace,Consolas,monospace;color:var(--phu)}
 .kho-dong{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid #f0f3f2;cursor:pointer}
 .kho-dong:first-child{border-top:0}
 .kho-dong .ten{flex:1;min-width:0}
@@ -493,10 +501,109 @@ function doiDV(F) {
   tinhForm(F);
 }
 
+// ---------- MA VACH: camera (BarcodeDetector / ZXing) + may quet cam USB ----------
+const laMa = v => /^\d{6,14}$/.test(String(v || '').trim());
+function hangTheoMa(ma) { ma = String(ma || '').replace(/\s+/g, ''); return ma ? S.hang.find(h => h.ma_vach === ma) : null; }
+function tiengBip() {
+  try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
+    o.frequency.value = 1500; g.gain.value = .15; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + .12); setTimeout(() => a.close(), 400); } catch (e) {}
+  try { navigator.vibrate && navigator.vibrate(80); } catch (e) {}
+}
+function apDungMa(F, ma) {
+  ma = String(ma).replace(/\s+/g, '');
+  const h = hangTheoMa(ma), xt = $('#xt_kho');
+  if (h) {
+    if (bo_dau(F.ten_hang).trim() === bo_dau(h.ten)) {
+      // quet lai cung mon -> them 1
+      F.so_luong = sl((docSL(F.so_luong) || 0) + 1); $('#f_sl').value = F.so_luong; bao(`${h.ten}: ${F.so_luong} ${h.don_vi}`);
+    } else {
+      F.ten_hang = h.ten; $('#f_hang').value = h.ten; F.don_gia = '';
+      if (!docSL(F.so_luong)) { F.so_luong = '1'; $('#f_sl').value = '1'; }
+      chonHang(F, true); bao('📷 ' + h.ten);
+    }
+    F.ma_vach = ''; F.sua = 'dg'; tinhForm(F); capNhatGoiY();
+  } else {
+    // ma moi: go ten hang, luu xong app nho ma nay cho lan sau
+    F.ma_vach = ma;
+    if (laMa($('#f_hang').value)) { $('#f_hang').value = ''; F.ten_hang = ''; }
+    $('#f_hang').focus();
+    if (xt) xt.innerHTML = `<b>Mã mới ${esc(ma)}</b> — gõ tên hàng, lưu xong app nhớ mã này`;
+    bao('Mã ' + ma + ' chưa có trong kho — gõ tên hàng');
+  }
+}
+let ZX_HUA = null;
+function napZXing() {
+  if (window.ZXing) return Promise.resolve();
+  return ZX_HUA = ZX_HUA || new Promise((ok, loi) => { const t = document.createElement('script'); t.src = window.CUC_BO ? 'zxing.min.js' : '/static/zxing.min.js'; t.onload = ok; t.onerror = () => { ZX_HUA = null; loi(new Error('Không tải được bộ đọc mã')); }; document.head.appendChild(t); });
+}
+function quetMa() {
+  return new Promise(async ok => {
+    const go = document.createElement('div'); go.id = 'man_quet';
+    go.innerHTML = `<video playsinline muted autoplay></video><div class="khung"></div>
+      <div class="duoi"><div id="q_bao">Đưa mã vạch vào khung xanh</div>
+      <div class="o-quet"><input id="q_go" inputmode="numeric" placeholder="hoặc gõ số dưới mã vạch"><button class="nut-quet" id="q_ok" style="font-size:16px">OK</button></div>
+      <button id="q_dong" style="background:#444;color:#fff">✕ Đóng</button></div>`;
+    document.body.appendChild(go);
+    const vid = go.querySelector('video'); let luong = null, zx = null, xong = false, hen = null;
+    const ket = ma => {
+      if (xong) return; xong = true; clearTimeout(hen);
+      try { zx && zx.reset(); } catch (e) {}
+      try { luong && luong.getTracks().forEach(t => t.stop()); } catch (e) {}
+      go.remove(); if (ma) tiengBip(); ok(ma || null);
+    };
+    go.querySelector('#q_dong').onclick = () => ket(null);
+    const goTay = () => { const v = go.querySelector('#q_go').value.replace(/\s+/g, ''); if (v) ket(v); };
+    go.querySelector('#q_ok').onclick = goTay;
+    go.querySelector('#q_go').onkeydown = e => { if (e.key === 'Enter') goTay(); };
+    const loiCam = m => { go.querySelector('#q_bao').innerHTML = '⚠ ' + m + '<br>Gõ số dưới mã vạch, hoặc dùng máy quét cắm máy.'; };
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.isSecureContext) return loiCam('Trình duyệt này không mở được camera');
+    const camSau = {video: {facingMode: {ideal: 'environment'}, width: {ideal: 1280}, height: {ideal: 720}}, audio: false};
+    try {
+      let bd = null;
+      if ('BarcodeDetector' in window) { try { const ds = await BarcodeDetector.getSupportedFormats(); if (ds.length) bd = new BarcodeDetector({formats: ds}); } catch (e) {} }
+      if (bd) {
+        luong = await navigator.mediaDevices.getUserMedia(camSau); if (xong) return ket(null);
+        vid.srcObject = luong; await vid.play().catch(() => {});
+        const vong = async () => { if (xong) return; try { const r = await bd.detect(vid); if (r.length && r[0].rawValue) return ket(r[0].rawValue); } catch (e) {} hen = setTimeout(vong, 150); };
+        vong();
+      } else {
+        go.querySelector('#q_bao').textContent = 'Đang mở bộ đọc mã…';
+        await napZXing(); if (xong) return;
+        zx = new ZXing.BrowserMultiFormatReader();
+        await zx.decodeFromConstraints(camSau, vid, r => { if (r) ket(r.getText()); });
+        go.querySelector('#q_bao').textContent = 'Đưa mã vạch vào khung xanh';
+      }
+    } catch (e) {
+      loiCam(e && e.name === 'NotAllowedError' ? 'Chưa cho phép dùng camera (bấm 🔒 cạnh địa chỉ → Camera → Cho phép)' : 'Không mở được camera');
+    }
+  });
+}
+// may quet cam may (USB / bluetooth) go nhanh + Enter khi khong o o chu nao: o muc Ghi thi dien hang
+let MQ = {buf: '', luc: 0};
+document.addEventListener('keydown', e => {
+  const a = document.activeElement;
+  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+  if (document.getElementById('man_quet')) return;
+  const bay = Date.now();
+  if (bay - MQ.luc > 80) MQ.buf = '';
+  MQ.luc = bay;
+  if (e.key === 'Enter') {
+    if (laMa(MQ.buf)) {
+      e.preventDefault();
+      const F = FORM_HOP || (VIEW === 'ghi' ? FORM : null);
+      if (F && $('#f_hang')) apDungMa(F, MQ.buf);
+      else if (VIEW === 'kho') { const h = hangTheoMa(MQ.buf); h ? moHang(h.id) : moHang(null, MQ.buf); }
+      else { moView('ghi'); const ma = MQ.buf; setTimeout(() => apDungMa(FORM, ma), 50); }
+    }
+    MQ.buf = ''; return;
+  }
+  if (/^\d$/.test(e.key)) MQ.buf += e.key;
+});
+
 // ---------- GHI (form ban / nhap) ----------
 function formMoi(kieu) {
   return {id: null, kieu: kieu || doc('kieu') || 'ban', ngay: homNay(), gio: gioNay(), doi_tac: '', ten_hang: '', don_vi: doc('dv') || 'kg',
-          so_luong: '', don_gia: '', thanh_tien: '', sua: 'dg', tra: 'chua', tra_tien: '', ghi_chu: ''};
+          so_luong: '', don_gia: '', thanh_tien: '', sua: 'dg', tra: 'chua', tra_tien: '', ghi_chu: '', ma_vach: ''};
 }
 function formTuGD(g) {
   return {id: g.id, kieu: g.kieu, ngay: g.ngay, gio: g.gio, doi_tac: g.ten_dt, ten_hang: g.ten_hang, don_vi: g.don_vi,
@@ -510,7 +617,7 @@ function htmlForm(F, trongHop) {
     <div class="seg"><button type="button" class="ban ${F.kieu === 'ban' ? 'on' : ''}" data-kieu="ban">🟢 BÁN RA (thu)</button><button type="button" class="nhap ${F.kieu === 'nhap' ? 'on' : ''}" data-kieu="nhap">🔵 NHẬP VÀO (chi)</button></div>
     <div class="c2m"><div><label>Ngày</label><input type="date" id="f_ngay" value="${F.ngay}"></div><div><label>Giờ</label><input type="time" id="f_gio" value="${F.gio}"></div></div>
     <div><label id="l_dt">${F.kieu === 'ban' ? 'Khách hàng' : 'Nhà cung cấp'}</label><input id="f_dt" list="ds_dt" autocomplete="off" placeholder="${F.kieu === 'ban' ? 'vd: Nhà hàng Đại Đồng' : 'vd: Danh Quảng Ninh'}" value="${esc(F.doi_tac)}"><datalist id="ds_dt">${dsDT}</datalist><div class="goi-y" id="gy_dt"></div></div>
-    <div><label>Hàng</label><input id="f_hang" list="ds_hang" autocomplete="off" placeholder="vd: Ốc hương, Ngao sần" value="${esc(F.ten_hang)}"><datalist id="ds_hang">${dsH}</datalist><div class="goi-y" id="gy_hang"></div><div class="xem-truoc muted" id="xt_kho"></div></div>
+    <div><label>Hàng <span class="muted" style="font-weight:400">(gõ tên, bấm 📷 quét mã vạch, hoặc dùng máy quét)</span></label><div class="o-quet"><input id="f_hang" list="ds_hang" autocomplete="off" placeholder="vd: Ốc hương, Bia Hà Nội" value="${esc(F.ten_hang)}"><button type="button" class="nut-quet" id="f_quet" title="Quét mã vạch bằng camera">📷</button></div><datalist id="ds_hang">${dsH}</datalist><div class="goi-y" id="gy_hang"></div><div class="xem-truoc muted" id="xt_kho"></div></div>
     <div class="c2m"><div><label>Số lượng</label><input id="f_sl" inputmode="decimal" autocomplete="off" placeholder="vd: 5" value="${esc(F.so_luong)}"></div>
       <div><label>Đơn vị tính</label><input id="f_dv" autocomplete="off" placeholder="gõ hoặc chọn dưới" value="${esc(F.don_vi)}"></div></div>
     <div class="dv-chon" id="dv_chon"></div>
@@ -558,7 +665,10 @@ function ganForm(F, khiLuu) {
   veDV('dv_chon', '#f_dv', () => F.don_vi, v => { F.don_vi = v; doiDV(F); });
   $('#f_dt').oninput = () => { F.doi_tac = $('#f_dt').value; capNhatGoiY(); };
   $('#f_hang').oninput = () => { F.ten_hang = $('#f_hang').value; chonHang(F, false); capNhatGoiY(); };
-  $('#f_hang').onchange = () => { F.ten_hang = $('#f_hang').value; chonHang(F, true); };
+  $('#f_hang').onchange = () => { if (laMa($('#f_hang').value)) return; F.ten_hang = $('#f_hang').value; chonHang(F, true); };
+  // may quet USB / bluetooth go ma vao o Hang roi Enter
+  $('#f_hang').onkeydown = e => { if (e.key === 'Enter') { const v = $('#f_hang').value.trim(); if (laMa(v)) { e.preventDefault(); apDungMa(F, v); } } };
+  $('#f_quet').onclick = async () => { const ma = await quetMa(); if (ma) apDungMa(F, ma); };
   $('#f_luu').onclick = () => luuForm(F, khiLuu);
   tinhForm(F); chonHang(F, false); capNhatGoiY();
 }
@@ -608,7 +718,7 @@ async function luuForm(F, khiLuu) {
   if (F.tra === 'du') tra = thanh;
   if (F.tra === 'mot') { tra = docTien(F.tra_tien); if (!(tra > 0)) return bao('Nhập số tiền đã trả', 1); }
   const than = {ngay: F.ngay, gio: F.gio, doi_tac: F.doi_tac, kieu: F.kieu, ten_hang: F.ten_hang, don_vi: (F.don_vi || '').trim() || 'kg',
-                so_luong: s || 0, don_gia: dg || 0, thanh_tien: thanh, tra_ngay: tra, ghi_chu: F.ghi_chu};
+                so_luong: s || 0, don_gia: dg || 0, thanh_tien: thanh, tra_ngay: tra, ghi_chu: F.ghi_chu, ma_vach: F.ma_vach || ''};
   ghi('dv', than.don_vi);
   $('#f_luu').disabled = true;
   try {
@@ -904,20 +1014,26 @@ function moNguoi(id, kq) {
 // ---------- KHO ----------
 function veKho() {
   const ds = S.hang;
-  $('#main').innerHTML = `<div class="hang-ngang" style="margin-bottom:12px"><input id="tim_kho" placeholder="🔍 Tìm hàng…" style="flex:1;min-width:160px"><button class="chinh" id="them_hang">➕ Thêm hàng</button><button id="nut_ch">🏪 Cửa hàng / logo</button></div>
-    <div class="the">${ds.length ? ds.map(x => `<div class="kho-dong" data-h="${x.id}"><div class="ten"><b>${esc(x.ten)}</b><span class="muted" style="font-size:14px">${x.gia_ban ? 'Giá bán ' + tien(x.gia_ban) + '/' + esc(x.don_vi) : ''}${x.gia_ban && x.gia_nhap ? ' · ' : ''}${x.gia_nhap ? 'Giá nhập ' + tien(x.gia_nhap) + '/' + esc(x.don_vi) : ''}${x.ghi_chu ? ' · ' + esc(x.ghi_chu) : ''}</span></div><div class="sl ${x.so_luong < 0 ? 'am' : ''}">${sl(x.so_luong)} <small>${esc(x.don_vi)}</small></div></div>`).join('') : '<div class="trong">Kho chưa có hàng. Bấm ➕ Thêm hàng, hoặc ghi bán / nhập thì hàng tự vào kho.</div>'}</div>
+  $('#main').innerHTML = `<div class="hang-ngang" style="margin-bottom:12px"><div class="o-quet" style="flex:1;min-width:200px"><input id="tim_kho" placeholder="🔍 Tìm hàng / mã vạch…"><button type="button" class="nut-quet" id="kho_quet" title="Quét mã tìm hàng">📷</button></div><button class="chinh" id="them_hang">➕ Thêm hàng</button><button id="nut_ch">🏪 Cửa hàng / logo</button></div>
+    <div class="the">${ds.length ? ds.map(x => `<div class="kho-dong" data-h="${x.id}"><div class="ten"><b>${esc(x.ten)}</b>${x.ma_vach ? `<span class="ma-vach">▮▯▮ ${esc(x.ma_vach)}</span><br>` : ''}<span class="muted" style="font-size:14px">${x.gia_ban ? 'Giá bán ' + tien(x.gia_ban) + '/' + esc(x.don_vi) : ''}${x.gia_ban && x.gia_nhap ? ' · ' : ''}${x.gia_nhap ? 'Giá nhập ' + tien(x.gia_nhap) + '/' + esc(x.don_vi) : ''}${x.ghi_chu ? ' · ' + esc(x.ghi_chu) : ''}</span></div><div class="sl ${x.so_luong < 0 ? 'am' : ''}">${sl(x.so_luong)} <small>${esc(x.don_vi)}</small></div></div>`).join('') : '<div class="trong">Kho chưa có hàng. Bấm ➕ Thêm hàng, hoặc ghi bán / nhập thì hàng tự vào kho.</div>'}</div>
     <p class="muted" style="font-size:14px">Bán ra tự trừ kho, nhập vào tự cộng kho. Số âm (màu đỏ) = bán nhiều hơn trong kho, hãy kiểm lại.</p>`;
   $('#them_hang').onclick = () => moHang(null);
   $('#nut_ch').onclick = () => moCuaHang();
+  $('#kho_quet').onclick = async () => {
+    const ma = await quetMa(); if (!ma) return;
+    const h = hangTheoMa(ma);
+    if (h) moHang(h.id); else { moHang(null, ma); bao('Mã mới ' + ma + ' — nhập tên hàng rồi Lưu'); }
+  };
   document.querySelectorAll('[data-h]').forEach(r => r.onclick = () => moHang(+r.dataset.h));
   $('#tim_kho').oninput = e => { const t = bo_dau(e.target.value); document.querySelectorAll('.kho-dong').forEach(r => r.style.display = bo_dau(r.textContent).includes(t) ? '' : 'none'); };
 }
 
-function moHang(id) {
+function moHang(id, maMoi) {
   const x = id ? S.hang.find(h => h.id === id) : {ten: '', don_vi: doc('dv') || 'kg', so_luong: 0, gia_ban: 0, gia_nhap: 0, ghi_chu: ''};
   const ls = id ? S.giao_dich.filter(g => g.hang_id === id).slice(-10).reverse() : [];
   moHop(id ? '📦 ' + esc(x.ten) : '➕ Thêm hàng vào kho', `<div class="luoi">
       <div><label>Tên hàng</label><input id="h_ten" value="${esc(x.ten)}" placeholder="vd: Ốc hương"></div>
+      <div><label>Mã vạch (không bắt buộc)</label><div class="o-quet"><input id="h_ma" inputmode="numeric" autocomplete="off" placeholder="quét hoặc gõ số dưới mã vạch" value="${esc(x.ma_vach || maMoi || '')}"><button type="button" class="nut-quet" id="h_quet" title="Quét mã vạch">📷</button></div></div>
       <div class="c2m"><div><label>Số lượng trong kho</label><input id="h_sl" inputmode="decimal" value="${sl(x.so_luong)}"></div><div><label>Đơn vị tính</label><input id="h_dv" autocomplete="off" placeholder="gõ hoặc chọn dưới" value="${esc(x.don_vi)}"></div></div>
       <div class="dv-chon" id="dv_chon2"></div>
       <div class="c2m"><div><label id="l_gb">Giá bán / 1 ${esc(x.don_vi)}</label><input id="h_gb" inputmode="decimal" value="${x.gia_ban ? tien(x.gia_ban) : ''}"></div><div><label id="l_gn">Giá nhập / 1 ${esc(x.don_vi)}</label><input id="h_gn" inputmode="decimal" value="${x.gia_nhap ? tien(x.gia_nhap) : ''}"></div></div>
@@ -930,10 +1046,12 @@ function moHang(id) {
     $('#h_dv').oninput = () => { nhanGia(); veDV('dv_chon2', '#h_dv', () => $('#h_dv').value, v => { $('#h_dv').value = v; nhanGia(); }); };
     $('#h_dv').onfocus = () => $('#h_dv').select();
     veDV('dv_chon2', '#h_dv', () => $('#h_dv').value, v => { $('#h_dv').value = v; nhanGia(); });
+    $('#h_quet').onclick = async () => { const ma = await quetMa(); if (ma) $('#h_ma').value = ma; };
+    $('#h_ma').onkeydown = e => { if (e.key === 'Enter') e.preventDefault(); };
     $('#h_luu').onclick = async () => {
       const s = docSL($('#h_sl').value), gb = docTien($('#h_gb').value), gn = docTien($('#h_gn').value);
       if (isNaN(s) || isNaN(gb) || isNaN(gn)) return bao('Số chưa đúng', 1);
-      const than = {ten: $('#h_ten').value, don_vi: $('#h_dv').value.trim() || 'kg', so_luong: s, gia_ban: gb || 0, gia_nhap: gn || 0, ghi_chu: $('#h_gc').value};
+      const than = {ten: $('#h_ten').value, don_vi: $('#h_dv').value.trim() || 'kg', so_luong: s, gia_ban: gb || 0, gia_nhap: gn || 0, ghi_chu: $('#h_gc').value, ma_vach: $('#h_ma').value.trim()};
       try { await api(id ? '/api/hang/' + id : '/api/hang', id ? 'PUT' : 'POST', than); await taiLai(); dongHop(); bao('Đã lưu'); } catch (e) { bao(e.message, 1); }
     };
     if (id) $('#h_xoa').onclick = async () => { if (!confirm('Xoá "' + x.ten + '" khỏi kho? Bảng kê cũ vẫn giữ.')) return; try { await api('/api/hang/' + id, 'DELETE'); await taiLai(); dongHop(); bao('Đã xoá'); } catch (e) { bao(e.message, 1); } };

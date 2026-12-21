@@ -110,6 +110,10 @@
     DB.hang.push({id, ten, don_vi: dv || 'kg', so_luong: 0, gia_ban: 0, gia_nhap: 0, ghi_chu: ''});
     return id;
   }
+  // ma vach (21/12): hang cu chua co truong nay = ''
+  const chuanMa = m => String(m || '').replace(/\s+/g, '');
+  const trungMa = (ma, boId) => ma ? DB.hang.find(h => h.ma_vach === ma && h.id !== boId) : null;
+  function ganMaVach(h, ma) { ma = chuanMa(ma); if (ma && h && !h.ma_vach && !trungMa(ma, h.id)) h.ma_vach = ma; }
   function capNhatKho(hid, kieu, sl, chieu = 1) {
     const h = hid && timId('hang', hid);
     if (h) h.so_luong = Math.round((h.so_luong + (kieu === 'ban' ? -1 : 1) * sl * chieu) * 1000) / 1000;
@@ -179,6 +183,7 @@
       DB.giao_dich.push({id, ngay: b.ngay, gio: b.gio || '', doi_tac_id: dtid, kieu: b.kieu, hang_id: hid, ten_hang: h.ten, don_vi: dv,
                          so_luong: sl, don_gia: dg, thanh_tien: tt, ghi_chu: chuan(b.ghi_chu), tao_luc: bayGio()});
       capNhatKho(hid, b.kieu, sl);
+      ganMaVach(h, b.ma_vach);
       if (dg) h[b.kieu === 'ban' ? 'gia_ban' : 'gia_nhap'] = dg;
       if (tra > 0) DB.thanh_toan.push({id: moiId('thanh_toan'), ngay: b.ngay, gio: b.gio || '', doi_tac_id: dtid, kieu: b.kieu === 'ban' ? 'thu' : 'tra',
                                        so_tien: Math.min(tra, tt), giao_dich_id: id, ghi_chu: 'Trả luôn lúc ghi', tao_luc: bayGio()});
@@ -216,15 +221,17 @@
     ['POST', /^\/api\/hang$/, (m, b) => {
       const ten = chuan(b.ten); if (!ten) throw Loi('Chưa nhập tên hàng');
       if (DB.hang.some(h => khoaTen(h.ten) === khoaTen(ten))) throw Loi(`Kho đã có '${ten}'`);
+      const ma = chuanMa(b.ma_vach), tr = trungMa(ma); if (tr) throw Loi(`Mã vạch này đã gắn cho '${tr.ten}'`);
       const id = moiId('hang');
-      DB.hang.push({id, ten, don_vi: chuan(b.don_vi) || 'kg', so_luong: Number(b.so_luong || 0), gia_ban: so(b.gia_ban, 'giá'), gia_nhap: so(b.gia_nhap, 'giá'), ghi_chu: chuan(b.ghi_chu)});
+      DB.hang.push({id, ten, don_vi: chuan(b.don_vi) || 'kg', so_luong: Number(b.so_luong || 0), gia_ban: so(b.gia_ban, 'giá'), gia_nhap: so(b.gia_nhap, 'giá'), ghi_chu: chuan(b.ghi_chu), ma_vach: ma});
       return {ok: true, id, _ghi: true};
     }],
     ['PUT', /^\/api\/hang\/(\d+)$/, (m, b) => {
       const ten = chuan(b.ten); if (!ten) throw Loi('Chưa nhập tên hàng');
       if (DB.hang.some(h => khoaTen(h.ten) === khoaTen(ten) && h.id !== +m[1])) throw Loi(`Kho đã có '${ten}'`);
       const h = timId('hang', +m[1]); if (!h) throw Loi('Không thấy hàng này');
-      Object.assign(h, {ten, don_vi: chuan(b.don_vi) || 'kg', so_luong: Number(b.so_luong || 0), gia_ban: so(b.gia_ban, 'giá'), gia_nhap: so(b.gia_nhap, 'giá'), ghi_chu: chuan(b.ghi_chu)});
+      const ma = chuanMa(b.ma_vach), tr = trungMa(ma, h.id); if (tr) throw Loi(`Mã vạch này đã gắn cho '${tr.ten}'`);
+      Object.assign(h, {ten, don_vi: chuan(b.don_vi) || 'kg', so_luong: Number(b.so_luong || 0), gia_ban: so(b.gia_ban, 'giá'), gia_nhap: so(b.gia_nhap, 'giá'), ghi_chu: chuan(b.ghi_chu), ma_vach: ma});
       return {ok: true, _ghi: true};
     }],
     ['DELETE', /^\/api\/hang\/(\d+)$/, m => {
