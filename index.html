@@ -175,6 +175,9 @@ table.ls{width:100%;border-collapse:collapse;font-size:15px}
 table.ls td{padding:6px 4px;border-top:1px solid #edf1f0;vertical-align:top}
 #in_hd{display:none}
 .hd-giay{background:#fff;color:#000;border:1px solid #ccd;border-radius:10px;padding:14px;margin:8px 0;font-size:15px;line-height:1.35}
+.hd-giay .logo-hd{display:block;max-width:120px;max-height:80px;margin:0 auto 6px;object-fit:contain}
+.hd-giay.k80 .logo-hd{max-width:90px;max-height:60px}
+.logo-xem{width:84px;height:84px;object-fit:contain;border:2px dashed var(--vien);border-radius:12px;background:#fff;flex:none}
 .hd-giay h2{text-align:center;margin:8px 0 2px;font-size:19px;letter-spacing:.5px}
 .hd-giay .ch{text-align:center}
 .hd-giay .ch b{font-size:18px}
@@ -207,7 +210,7 @@ table.ls td{padding:6px 4px;border-top:1px solid #edf1f0;vertical-align:top}
 <div id="in_hd"></div>
 <header>
   <div class="dau">
-    <img class="logo" src="icons/logo.png" alt="">
+    <img class="logo" id="logo_dau" src="icons/icon-192.png" alt="" title="Logo cửa hàng — bấm để đổi" style="cursor:pointer">
     <h1>QUẢN LÝ BÁN HÀNG<small id="tom_tat">Đang tải…</small></h1>
     <button id="nut_moi" title="Cập nhật bản mới">🔄<span class="chu"> Cập nhật</span></button>
     <button id="nut_app" title="Cài app vào điện thoại">📲<span class="chu"> Cài app</span></button>
@@ -710,7 +713,7 @@ function htmlHD(dtId, ngay, pham, kho) {
     : `<tr><th>#</th>${nhieuNgay ? '<th>Ngày</th>' : ''}<th>Tên hàng</th><th class="so">SL</th><th>ĐVT</th><th class="so">Đơn giá</th><th class="so">Thành tiền</th></tr>`;
   const tr = (a, b, lon) => `<tr${lon ? ' class="lon"' : ''}><td>${a}</td><td class="so">${b}</td></tr>`;
   return `<div class="hd-giay ${kho === '80' ? 'k80' : ''}">
-    <div class="ch"><b>${esc(ch.ten || 'CỬA HÀNG')}</b>${ch.dc ? '<br>' + esc(ch.dc) : ''}${ch.sdt ? '<br>ĐT: ' + esc(ch.sdt) : ''}${ch.stk ? '<br>' + esc(ch.stk) : ''}</div>
+    <div class="ch">${ch.logo ? `<img class="logo-hd" src="${ch.logo}" alt="">` : ''}<b>${esc(ch.ten || 'CỬA HÀNG')}</b>${ch.dc ? '<br>' + esc(ch.dc) : ''}${ch.sdt ? '<br>ĐT: ' + esc(ch.sdt) : ''}${ch.stk ? '<br>' + esc(ch.stk) : ''}</div>
     <h2>HOÁ ĐƠN BÁN HÀNG</h2>
     <div class="ch" style="font-size:13px">${tieu}${pham === 'ngay' ? '' : ' · In ngày ' + ngayVN(homNay())}</div>
     <div style="margin-top:8px">Khách hàng: <b>${esc(x.d ? x.d.ten : '')}</b>${x.d && x.d.sdt ? '<br>ĐT: ' + esc(x.d.sdt) : ''}</div>
@@ -743,18 +746,46 @@ function chuHD(dtId, ngay, pham) {
 function moCuaHang(sau) {
   const ch = cuaHang();
   moHop('🏪 Thông tin cửa hàng in trên hoá đơn', `<div class="luoi">
+    <div><label>Logo cửa hàng (không bắt buộc)</label><div class="hang-ngang" style="align-items:center;gap:10px">
+      <img class="logo-xem" id="ch_logo_xem" src="${ch.logo || logoGoc()}" alt="">
+      <div style="flex:1;display:grid;gap:6px"><button type="button" id="ch_logo_chon">🖼 Chọn ảnh logo</button>${ch.logo ? '<button type="button" id="ch_logo_xoa" style="background:#fff;border:2px solid var(--vien)">Bỏ logo</button>' : ''}</div>
+      <input type="file" id="ch_logo_file" accept="image/*" style="display:none"></div></div>
     <div><label>Tên cửa hàng</label><input id="ch_ten" value="${esc(ch.ten || '')}" placeholder="vd: Đại lý Bia Hùng Anh"></div>
     <div><label>Địa chỉ</label><input id="ch_dc" value="${esc(ch.dc || '')}" placeholder="vd: 12 Lê Lợi, TP Hạ Long"></div>
     <div><label>Số điện thoại</label><input id="ch_sdt" inputmode="tel" value="${esc(ch.sdt || '')}"></div>
     <div><label>Số tài khoản (không bắt buộc)</label><input id="ch_stk" value="${esc(ch.stk || '')}" placeholder="vd: STK 0123456789 - Vietcombank - Nguyễn Văn A"></div>
     <div><label>Lời cuối hoá đơn</label><input id="ch_cam" value="${esc(ch.cam || 'Cảm ơn quý khách!')}"></div>
     <button class="chinh" id="ch_luu" style="min-height:54px">💾 Lưu</button></div>`, () => {
+    let logo = ch.logo || '';
+    $('#ch_logo_chon').onclick = () => $('#ch_logo_file').click();
+    if ($('#ch_logo_xoa')) $('#ch_logo_xoa').onclick = () => { logo = ''; $('#ch_logo_xem').src = logoGoc(); };
+    $('#ch_logo_file').onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      try { logo = await thuNhoAnh(f, 300); $('#ch_logo_xem').src = logo; } catch (er) { bao('Không đọc được ảnh này', 1); }
+    };
     $('#ch_luu').onclick = () => {
-      ghi('cua_hang', JSON.stringify({ten: $('#ch_ten').value.trim(), dc: $('#ch_dc').value.trim(), sdt: $('#ch_sdt').value.trim(), stk: $('#ch_stk').value.trim(), cam: $('#ch_cam').value.trim()}));
-      bao('Đã lưu thông tin cửa hàng'); sau ? sau() : dongHop();
+      try { localStorage.setItem('qlbh_cua_hang', JSON.stringify({ten: $('#ch_ten').value.trim(), dc: $('#ch_dc').value.trim(), sdt: $('#ch_sdt').value.trim(), stk: $('#ch_stk').value.trim(), cam: $('#ch_cam').value.trim(), logo})); }
+      catch (er) { return bao('Ảnh logo quá nặng, chọn ảnh khác', 1); }
+      veLogo(); bao('Đã lưu thông tin cửa hàng'); sau ? sau() : dongHop();
     };
   });
 }
+function thuNhoAnh(f, toiDa) {
+  // thu nho logo con <= toiDa px de luu duoc trong may (localStorage), giu nen trong suot
+  return new Promise((ok, loi) => {
+    const r = new FileReader();
+    r.onerror = loi;
+    r.onload = () => { const im = new Image(); im.onerror = loi; im.onload = () => {
+      const k = Math.min(1, toiDa / Math.max(im.width, im.height));
+      const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      let u = c.toDataURL('image/png'); if (u.length > 200000) u = c.toDataURL('image/jpeg', 0.85);
+      ok(u); }; im.src = r.result; };
+    r.readAsDataURL(f);
+  });
+}
+function logoGoc() { const l = $('#logo_dau'); return l ? (l.dataset.goc || l.getAttribute('src')) : ''; }
+function veLogo() { const l = $('#logo_dau'); if (!l) return; if (!l.dataset.goc) l.dataset.goc = l.getAttribute('src'); l.src = cuaHang().logo || l.dataset.goc; }
 function inHD(html, kho) {
   const o = $('#in_hd');
   o.innerHTML = html + `<style>@page{${kho === '80' ? 'size:80mm auto;margin:3mm' : 'size:A5;margin:10mm'}}</style>`;
@@ -873,10 +904,11 @@ function moNguoi(id, kq) {
 // ---------- KHO ----------
 function veKho() {
   const ds = S.hang;
-  $('#main').innerHTML = `<div class="hang-ngang" style="margin-bottom:12px"><input id="tim_kho" placeholder="🔍 Tìm hàng…" style="flex:1;min-width:160px"><button class="chinh" id="them_hang">➕ Thêm hàng</button></div>
+  $('#main').innerHTML = `<div class="hang-ngang" style="margin-bottom:12px"><input id="tim_kho" placeholder="🔍 Tìm hàng…" style="flex:1;min-width:160px"><button class="chinh" id="them_hang">➕ Thêm hàng</button><button id="nut_ch">🏪 Cửa hàng / logo</button></div>
     <div class="the">${ds.length ? ds.map(x => `<div class="kho-dong" data-h="${x.id}"><div class="ten"><b>${esc(x.ten)}</b><span class="muted" style="font-size:14px">${x.gia_ban ? 'Giá bán ' + tien(x.gia_ban) + '/' + esc(x.don_vi) : ''}${x.gia_ban && x.gia_nhap ? ' · ' : ''}${x.gia_nhap ? 'Giá nhập ' + tien(x.gia_nhap) + '/' + esc(x.don_vi) : ''}${x.ghi_chu ? ' · ' + esc(x.ghi_chu) : ''}</span></div><div class="sl ${x.so_luong < 0 ? 'am' : ''}">${sl(x.so_luong)} <small>${esc(x.don_vi)}</small></div></div>`).join('') : '<div class="trong">Kho chưa có hàng. Bấm ➕ Thêm hàng, hoặc ghi bán / nhập thì hàng tự vào kho.</div>'}</div>
     <p class="muted" style="font-size:14px">Bán ra tự trừ kho, nhập vào tự cộng kho. Số âm (màu đỏ) = bán nhiều hơn trong kho, hãy kiểm lại.</p>`;
   $('#them_hang').onclick = () => moHang(null);
+  $('#nut_ch').onclick = () => moCuaHang();
   document.querySelectorAll('[data-h]').forEach(r => r.onclick = () => moHang(+r.dataset.h));
   $('#tim_kho').oninput = e => { const t = bo_dau(e.target.value); document.querySelectorAll('.kho-dong').forEach(r => r.style.display = bo_dau(r.textContent).includes(t) ? '' : 'none'); };
 }
@@ -909,6 +941,8 @@ function moHang(id) {
 }
 
 // ---------- khoi dong ----------
+veLogo();
+$('#logo_dau').onclick = () => moCuaHang();
 VIEW = doc('view') || 'bangke';
 if (!['bangke', 'ghi', 'congno', 'kho'].includes(VIEW)) VIEW = 'bangke';
 LOC.kieu = doc('loc') || 'thang';
