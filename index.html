@@ -1265,6 +1265,39 @@ function htmlLaiLo(r, inGiay) {
   h += `<p class="muted" style="font-size:13px">Giá vốn = số lượng bán × giá nhập bình quân của món đó (các lần Nhập vào tính tới cuối tháng). Tiền hàng nhập trong tháng: ${tien(r.nhap)} — không tính hết vào lỗ vì hàng còn trong kho.</p>`;
   return h;
 }
+// xuat Excel (CSV co BOM, Excel mo thang, giong nut Excel cua Bang ke)
+async function taiFile(ten, noi, kieu) {
+  if (window.CUC_BO && CUC_BO.guiFile) return CUC_BO.guiFile(ten, noi, kieu);  // dien thoai: bang chia se -> Zalo / Drive
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([noi], {type: kieu})); a.download = ten;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  return 'tai';
+}
+async function xuatLaiLo(t) {
+  const r = tinhLaiLo(t), ch = cuaHang();
+  const n = x => Math.round(x || 0);
+  const o = v => { v = String(v ?? ''); return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const d = [];
+  d.push(['BÁO CÁO LÃI LỖ ' + thangVN(t).toUpperCase()]);
+  if (ch.ten) d.push([ch.ten]);
+  d.push(['Xuất ngày ' + ngayVN(homNay())], []);
+  d.push(['Khoản', 'Số tiền (đồng)']);
+  d.push(['Doanh thu bán ra', n(r.dt)], ['Giá vốn hàng đã bán', n(r.von)], ['Lãi gộp (bán - vốn)', n(r.gop)], ['Chi phí khác', n(r.chiKhac)]);
+  d.push([r.lai >= 0 ? 'LÃI' : 'LỖ', n(r.lai)]);
+  if (r.dt > 0) d.push(['Lãi / doanh thu (%)', String(Math.round(r.lai / r.dt * 1000) / 10).replace('.', ',') + '%']);
+  if (r.thieu.length) d.push(['Chưa có giá nhập (chưa trừ vốn): ' + r.thieu.join(', ')]);
+  d.push([], ['LÃI THEO TỪNG MÓN'], ['Hàng', 'Đã bán', 'Đơn vị', 'Doanh thu', 'Giá vốn', 'Lãi', 'Ghi chú']);
+  r.ds.forEach(m => d.push([m.ten, sl(m.sl), m.dv, n(m.dt), n(m.von), n(m.lai), m.thieu ? 'Chưa có giá nhập' : '']));
+  d.push(['Tổng', '', '', n(r.dt), n(r.von), n(r.gop)]);
+  d.push([], ['CHI PHÍ KHÁC'], ['Ngày', 'Nội dung', 'Số tiền']);
+  r.cp.forEach(c => d.push([ngayVN(c.ngay), c.noi_dung, n(c.so_tien)]));
+  d.push(['Tổng', '', n(r.chiKhac)]);
+  d.push([], ['12 THÁNG GẦN NHẤT'], ['Tháng', 'Doanh thu', 'Giá vốn', 'Chi phí khác', 'Lãi / Lỗ']);
+  for (let i = 11; i >= 0; i--) { const x = tinhLaiLo(thangCong(t, -i)); d.push(['Tháng ' + (+x.t.slice(5)) + '/' + x.t.slice(0, 4), n(x.dt), n(x.von), n(x.chiKhac), n(x.lai)]); }
+  d.push([], ['Giá vốn = số lượng bán × giá nhập bình quân của món đó (các lần Nhập vào tính tới cuối tháng); chưa nhập lần nào thì lấy Giá nhập trong Kho.']);
+  return taiFile('lai_lo_' + t + '.csv', '\ufeff' + d.map(x => x.map(o).join(',')).join('\r\n'), 'text/csv');
+}
 function moLaiLo(t) {
   LL_THANG = t || LL_THANG || homNay().slice(0, 7);
   moHop('📊 Báo cáo lãi lỗ', '<div id="ll_noi"></div>', veLaiLo);
@@ -1282,7 +1315,7 @@ function veLaiLo() {
       <div class="c2m"><div><label>Nội dung</label><input id="cp_nd" placeholder="vd: Tiền điện tháng 12"></div><div><label>Số tiền</label><input id="cp_tien" inputmode="decimal" placeholder="vd: 1500000 / 1,5tr"></div></div>
       <div class="c2m"><div><label>Ngày</label><input type="date" id="cp_ngay" value="${ngayMac}"></div><div style="display:flex;align-items:flex-end"><button class="chinh" id="cp_luu" style="width:100%;min-height:48px">💾 Lưu chi phí</button></div></div></div>
     <div class="the"><b>12 tháng gần nhất</b> <span class="muted" style="font-size:13px">(bấm 1 tháng để xem)</span>${muoiHai.slice().reverse().map(x => `<div class="ll-cot ${x.t === t ? 'on' : ''}" data-llt="${x.t}"><span>${+x.t.slice(5)}/${x.t.slice(2, 4)}</span><span class="vach"><i style="${x.lai >= 0 ? 'left:0' : 'right:0'};width:${Math.round(Math.abs(x.lai) / lon * 100)}%;background:${x.lai >= 0 ? '#2e9e6a' : '#d9534f'}"></i></span><span class="${x.lai >= 0 ? 'll-lai' : 'll-lo'}">${x.lai < 0 ? '−' : ''}${tien(Math.abs(x.lai))}</span></div>`).join('')}</div>
-    <button class="chinh" id="ll_in" style="width:100%;min-height:52px">🖨 In báo cáo tháng này</button>`;
+    <div class="c2m"><button class="chinh" id="ll_in" style="min-height:52px">🖨 In báo cáo</button><button id="ll_xls" style="min-height:52px">⬇ Xuất Excel</button></div>`;
   const doiT = v => { if (!/^\d{4}-\d{2}$/.test(v)) return; LL_THANG = v; veLaiLo(); };
   $('#ll_lui').onclick = () => doiT(thangCong(t, -1));
   $('#ll_toi').onclick = () => doiT(thangCong(t, 1));
@@ -1300,6 +1333,7 @@ function veLaiLo() {
     if (isNaN(tien_) || !(tien_ > 0)) return bao('Nhập số tiền', 1);
     try { await api('/api/chi_phi', 'POST', {ngay: ng, noi_dung: nd, so_tien: tien_}); await taiLai(); if (ng.slice(0, 7) !== LL_THANG) LL_THANG = ng.slice(0, 7); veLaiLo(); bao('Đã lưu chi phí'); } catch (e) { bao(e.message, 1); }
   };
+  $('#ll_xls').onclick = () => xuatLaiLo(t).catch(e => bao(e.message, 1));
   $('#ll_in').onclick = () => {
     const ch = cuaHang();
     inTrang(`<div style="font-family:Arial,sans-serif;color:#000;max-width:180mm;margin:0 auto"><h2 style="text-align:center;margin:0 0 2px">BÁO CÁO LÃI LỖ ${thangVN(t).toUpperCase()}</h2>${ch.ten ? `<div style="text-align:center;margin-bottom:8px">${esc(ch.ten)}</div>` : ''}${htmlLaiLo(r, true)}<div style="text-align:right;font-size:12px;color:#555">In ngày ${ngayVN(homNay())}</div></div>`, 'size:A4;margin:12mm');

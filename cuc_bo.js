@@ -338,5 +338,5 @@
     return DB.dt || 0;
   }
 
-  window.CUC_BO = {api, xuatCSV, saoLuu, khoiPhuc, kvDoc, kvGhi, mocDungThu};
+  window.CUC_BO = {api, xuatCSV, guiFile, saoLuu, khoiPhuc, kvDoc, kvGhi, mocDungThu};
 })();
