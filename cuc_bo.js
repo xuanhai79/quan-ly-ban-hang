@@ -7,7 +7,7 @@
   let DB = null;
 
   function dbRong() {
-    return {hang: [], doi_tac: [], giao_dich: [], thanh_toan: [], so: {hang: 0, doi_tac: 0, giao_dich: 0, thanh_toan: 0}, phien: 1, sao_luu_luc: ''};
+    return {hang: [], doi_tac: [], giao_dich: [], thanh_toan: [], chi_phi: [], so: {hang: 0, doi_tac: 0, giao_dich: 0, thanh_toan: 0, chi_phi: 0}, phien: 1, sao_luu_luc: ''};
   }
 
   // ---------- luu tru IndexedDB (du phong localStorage) ----------
@@ -72,6 +72,7 @@
   }
   const sanSang = (async () => {
     DB = (await docLuu()) || dbRong();
+    if (!Array.isArray(DB.chi_phi)) DB.chi_phi = [];  // so cu (truoc 21/12) chua co chi phi
     if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch (e) {} }
   })();
 
@@ -158,7 +159,7 @@
       if (moc > d.lan_cuoi) d.lan_cuoi = moc;
     });
     return {phien: DB.phien, hom_nay: homNay(), hang, doi_tac: Object.values(dt).sort((a, b) => khoaTen(a.ten).localeCompare(khoaTen(b.ten))),
-            giao_dich: gd, thanh_toan: tt, sao_luu_luc: DB.sao_luu_luc || '', cuc_bo: true};
+            giao_dich: gd, thanh_toan: tt, chi_phi: (DB.chi_phi || []).slice().sort((a, b) => a.ngay < b.ngay ? -1 : a.ngay > b.ngay ? 1 : a.id - b.id), sao_luu_luc: DB.sao_luu_luc || '', cuc_bo: true};
   }
 
   function kiemGD(b) {
@@ -218,6 +219,16 @@
                           giao_dich_id: b.giao_dich_id || null, ghi_chu: chuan(b.ghi_chu), tao_luc: bayGio()});
       return {ok: true, no_truoc: truoc, con_no: conNo(dtid, b.kieu), _ghi: true};
     }],
+    ['POST', /^\/api\/chi_phi$/, (m, b) => {
+      const nd = chuan(b.noi_dung); if (!nd) throw Loi('Chưa nhập nội dung chi phí');
+      const tien = so(b.so_tien, 'số tiền'); if (!(tien > 0)) throw Loi('Nhập số tiền');
+      kiemNgay(b.ngay);
+      if (!Array.isArray(DB.chi_phi)) DB.chi_phi = [];
+      const id = moiId('chi_phi');
+      DB.chi_phi.push({id, ngay: b.ngay, noi_dung: nd, so_tien: tien, tao_luc: bayGio()});
+      return {ok: true, id, _ghi: true};
+    }],
+    ['DELETE', /^\/api\/chi_phi\/(\d+)$/, m => { DB.chi_phi = (DB.chi_phi || []).filter(c => c.id !== +m[1]); return {ok: true, _ghi: true}; }],
     ['DELETE', /^\/api\/thanh_toan\/(\d+)$/, m => { DB.thanh_toan = DB.thanh_toan.filter(t => t.id !== +m[1]); return {ok: true, _ghi: true}; }],
     ['POST', /^\/api\/hang$/, (m, b) => {
       const ten = chuan(b.ten); if (!ten) throw Loi('Chưa nhập tên hàng');

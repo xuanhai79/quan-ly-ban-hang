@@ -162,6 +162,23 @@ h2{font-size:20px;margin:16px 0 8px}
 .kho-dong .sl.sap{color:#c06a00}
 .dem-het{display:inline-block;min-width:19px;height:19px;line-height:19px;border-radius:10px;background:#e8590c;color:#fff;font-size:12px;font-weight:800;padding:0 5px;margin-left:4px;font-style:normal}
 @media(max-width:759px){.dem-het{position:absolute;margin:-6px 0 0 18px}}
+.ll-o{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.ll-o>div{background:#fff;border:1px solid var(--vien);border-radius:12px;padding:8px 10px}
+.ll-o small{display:block;color:var(--phu);font-size:13px}
+.ll-o b{font-size:19px}
+.ll-o .ll-to{grid-column:1/-1;text-align:center;padding:12px}
+.ll-o .ll-to b{font-size:28px}
+.ll-lai{color:#16794a}.ll-lo{color:#b3261e}
+.ll-bang{width:100%;border-collapse:collapse;font-size:14.5px}
+.ll-bang td,.ll-bang th{padding:6px 4px;border-top:1px solid #edf1f0;text-align:right;white-space:nowrap}
+.ll-bang th{color:var(--phu);font-weight:600;font-size:13px;border-top:0}
+.ll-bang td:first-child,.ll-bang th:first-child{text-align:left;white-space:normal}
+.ll-cot{display:flex;align-items:center;gap:8px;font-size:14px;padding:3px 0;cursor:pointer}
+.ll-cot span:first-child{width:62px;color:var(--phu)}
+.ll-cot .vach{flex:1;height:14px;background:#eef2f1;border-radius:7px;overflow:hidden;position:relative}
+.ll-cot .vach i{position:absolute;top:0;bottom:0;border-radius:7px}
+.ll-cot span:last-child{width:105px;text-align:right;font-weight:700}
+.ll-cot.on span:first-child{color:var(--dam);font-weight:800}
 .kho-dong .sl small{font-size:14px;font-weight:600;color:var(--phu)}
 .am{color:var(--chi)}
 /* cong no */
@@ -398,6 +415,7 @@ function veBangKe() {
       <input id="loc_tim" placeholder="🔍 Tìm tên khách, nhà cung cấp, hàng…" value="${esc(LOC.tim)}" style="flex:1;min-width:180px">
       <button class="nho khong-in" id="nut_in">🖨 In</button>
       <button class="nho khong-in" id="nut_csv">⬇ Excel</button>
+      <button class="nho khong-in" id="nut_lailo">📊 Lãi lỗ</button>
     </div></div>`;
   const ds = Object.keys(ngays).sort().reverse();
   if (!ds.length) h += `<div class="the trong">Chưa có dòng nào ${LOC.kieu === 'homnay' ? 'hôm nay' : 'trong khoảng này'}.<br><br><button class="chinh" onclick="moView('ghi')">✍️ Ghi dòng mới</button></div>`;
@@ -410,6 +428,7 @@ function veBangKe() {
   ti.oninput = () => { LOC.tim = ti.value; clearTimeout(ti._t); ti._t = setTimeout(() => { const p = ti.selectionStart; veBangKe(); const m = $('#loc_tim'); m.focus(); try { m.setSelectionRange(p, p); } catch (e) {} }, 350); };
   if ($('#loc_tu')) { $('#loc_tu').onchange = e => { LOC.tu = e.target.value; veBangKe(); }; $('#loc_den').onchange = e => { LOC.den = e.target.value; veBangKe(); }; }
   $('#nut_in').onclick = () => { const t = $('.tong-ky'); if (t) t.classList.add('mo'); window.print(); };
+  $('#nut_lailo').onclick = () => moLaiLo();
   $('#nut_csv').onclick = () => { if (window.CUC_BO) CUC_BO.xuatCSV(tu, den).catch(e => bao(e.message, 1)); else location.href = '/api/xuat.csv?tu=' + tu + '&den=' + den; };
   document.querySelectorAll('[data-gd]').forEach(d => d.onclick = () => moSuaGD(+d.dataset.gd));
   document.querySelectorAll('[data-dt]').forEach(d => d.onclick = e => { e.stopPropagation(); moNguoi(+d.dataset.dt); });
@@ -1197,6 +1216,96 @@ if (LOC.kieu === 'chon') LOC.kieu = 'thang';
 // ---------- ban dien thoai: sao luu, nhac cai len man hinh chinh ----------
 const LA_IOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const DA_CAI = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+// ---------- BAO CAO LAI LO THEO THANG (21/12) ----------
+// Lai = doanh thu ban - gia von hang da ban - chi phi khac. Gia von 1 don vi = binh quan cac lan NHAP mon do
+// tinh den cuoi thang; chua nhap lan nao thi lay "Gia nhap" trong Kho; khong co ca hai -> chua tru von (bao rieng).
+let LL_THANG = '';
+const thangCong = (t, n) => { let [y, m] = t.split('-').map(Number); m += n; while (m < 1) { m += 12; y--; } while (m > 12) { m -= 12; y++; } return y + '-' + String(m).padStart(2, '0'); };
+const thangVN = t => 'Tháng ' + (+t.slice(5)) + '/' + t.slice(0, 4);
+function cuoiThang(t) { const [y, m] = t.split('-').map(Number); return t + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0'); }
+function tinhLaiLo(t) {
+  const den = cuoiThang(t), vonTB = {};
+  const giaVon = g => {
+    const k = g.hang_id || ('t:' + bo_dau(g.ten_hang));
+    if (!(k in vonTB)) {
+      let s = 0, tt = 0;
+      S.giao_dich.forEach(x => { if (x.kieu === 'nhap' && x.ngay <= den && x.so_luong > 0 && (g.hang_id ? x.hang_id === g.hang_id : bo_dau(x.ten_hang) === bo_dau(g.ten_hang))) { s += x.so_luong; tt += x.thanh_tien; } });
+      const h = g.hang_id ? S.hang.find(x => x.id === g.hang_id) : timHang(g.ten_hang);
+      vonTB[k] = s > 0 ? tt / s : (h && h.gia_nhap > 0 ? h.gia_nhap : null);
+    }
+    return vonTB[k];
+  };
+  const mon = {}; let dt = 0, von = 0, thieu = [];
+  S.giao_dich.forEach(g => {
+    if (g.kieu !== 'ban' || g.ngay.slice(0, 7) !== t) return;
+    const k = g.hang_id || ('t:' + bo_dau(g.ten_hang));
+    const m = mon[k] = mon[k] || {ten: g.ten_hang, dv: g.don_vi, sl: 0, dt: 0, von: 0, thieu: false};
+    const gv = giaVon(g), v = gv === null || !(g.so_luong > 0) ? 0 : gv * g.so_luong;
+    if (gv === null || !(g.so_luong > 0)) m.thieu = true;
+    m.sl += g.so_luong || 0; m.dt += g.thanh_tien; m.von += v; dt += g.thanh_tien; von += v;
+  });
+  const ds = Object.values(mon).map(m => Object.assign(m, {lai: m.dt - m.von})).sort((a, b) => b.dt - a.dt);
+  ds.forEach(m => { if (m.thieu) thieu.push(m.ten); });
+  const cp = (S.chi_phi || []).filter(c => c.ngay.slice(0, 7) === t);
+  const chiKhac = cp.reduce((a, c) => a + c.so_tien, 0);
+  const nhap = S.giao_dich.filter(g => g.kieu === 'nhap' && g.ngay.slice(0, 7) === t).reduce((a, g) => a + g.thanh_tien, 0);
+  return {t, dt, von, gop: dt - von, chiKhac, lai: dt - von - chiKhac, ds, cp, thieu, nhap};
+}
+function htmlLaiLo(r, inGiay) {
+  const mau = x => x >= 0 ? 'll-lai' : 'll-lo';
+  let h = `<div class="ll-o">
+    <div><small>Doanh thu bán ra</small><b>${tien(r.dt)}</b></div>
+    <div><small>Giá vốn hàng đã bán</small><b>− ${tien(r.von)}</b></div>
+    <div><small>Lãi gộp (bán − vốn)</small><b class="${mau(r.gop)}">${tien(r.gop)}</b></div>
+    <div><small>Chi phí khác</small><b>− ${tien(r.chiKhac)}</b></div>
+    <div class="ll-to"><small>${r.lai >= 0 ? 'LÃI' : 'LỖ'} ${thangVN(r.t).toUpperCase()}</small><b class="${mau(r.lai)}">${r.lai < 0 ? '− ' : ''}${tien(Math.abs(r.lai))} đ</b>${r.dt > 0 ? `<small>${r.lai >= 0 ? 'Lãi' : 'Lỗ'} ${Math.abs(Math.round(r.lai / r.dt * 1000) / 10).toString().replace('.', ',')}% doanh thu</small>` : ''}</div></div>`;
+  if (r.thieu.length) h += `<div class="dai cam" style="margin:0 0 10px"><span>⚠ Chưa có giá nhập của: <b>${r.thieu.map(esc).join(', ')}</b> — phần này chưa trừ vốn nên lãi đang cao hơn thật. Vào Kho → món đó → điền "Giá nhập", hoặc ghi dòng Nhập vào.</span></div>`;
+  h += `<div class="the"><b>Lãi theo từng món</b>${r.ds.length ? `<table class="ll-bang"><tr><th>Hàng</th><th>Đã bán</th><th>Doanh thu</th><th>Vốn</th><th>Lãi</th></tr>${r.ds.map(m => `<tr><td>${esc(m.ten)}${m.thieu ? ' ⚠' : ''}</td><td>${sl(m.sl)} ${esc(m.dv)}</td><td>${tien(m.dt)}</td><td>${tien(m.von)}</td><td class="${mau(m.lai)}"><b>${tien(m.lai)}</b></td></tr>`).join('')}</table>` : '<div class="muted" style="padding:6px 0">Tháng này chưa bán gì.</div>'}</div>`;
+  h += `<div class="the"><b>Chi phí khác (tiền nhà, điện nước, lương, xăng xe…)</b>${r.cp.length ? r.cp.map(c => `<div class="hang-ngang" style="padding:5px 0;border-top:1px solid #edf1f0"><span class="muted" style="width:52px">${c.ngay.slice(8)}/${c.ngay.slice(5, 7)}</span><span style="flex:1">${esc(c.noi_dung)}</span><b>${tien(c.so_tien)}</b>${inGiay ? '' : `<button class="nho khong-in" data-xcp="${c.id}" title="Xoá" style="min-height:32px;padding:2px 8px">🗑</button>`}</div>`).join('') : '<div class="muted" style="padding:6px 0">Chưa ghi chi phí nào.</div>'}</div>`;
+  h += `<p class="muted" style="font-size:13px">Giá vốn = số lượng bán × giá nhập bình quân của món đó (các lần Nhập vào tính tới cuối tháng). Tiền hàng nhập trong tháng: ${tien(r.nhap)} — không tính hết vào lỗ vì hàng còn trong kho.</p>`;
+  return h;
+}
+function moLaiLo(t) {
+  LL_THANG = t || LL_THANG || homNay().slice(0, 7);
+  moHop('📊 Báo cáo lãi lỗ', '<div id="ll_noi"></div>', veLaiLo);
+}
+function veLaiLo() {
+  const box = $('#ll_noi'); if (!box || !S) return;
+  const t = LL_THANG, r = tinhLaiLo(t);
+  const muoiHai = []; for (let i = 11; i >= 0; i--) muoiHai.push(tinhLaiLo(thangCong(t, -i)));
+  const lon = Math.max(1, ...muoiHai.map(x => Math.abs(x.lai)));
+  const ngayMac = homNay().slice(0, 7) === t ? homNay() : cuoiThang(t);
+  box.innerHTML = `<div class="hang-ngang" style="justify-content:center;gap:6px"><button class="nho" id="ll_lui">‹</button><input type="month" id="ll_thang" value="${t}" style="max-width:190px;text-align:center"><button class="nho" id="ll_toi">›</button></div>
+    ${htmlLaiLo(r)}
+    <div class="the"><b>➕ Ghi chi phí khác</b>
+      <div class="hang-ngang" style="margin:6px 0">${['Tiền nhà', 'Điện nước', 'Lương', 'Xăng xe', 'Thức ăn', 'Thuốc', 'Sửa chữa'].map(x => `<span class="chip" data-cpg="${x}">${x}</span>`).join('')}</div>
+      <div class="c2m"><div><label>Nội dung</label><input id="cp_nd" placeholder="vd: Tiền điện tháng 12"></div><div><label>Số tiền</label><input id="cp_tien" inputmode="decimal" placeholder="vd: 1500000 / 1,5tr"></div></div>
+      <div class="c2m"><div><label>Ngày</label><input type="date" id="cp_ngay" value="${ngayMac}"></div><div style="display:flex;align-items:flex-end"><button class="chinh" id="cp_luu" style="width:100%;min-height:48px">💾 Lưu chi phí</button></div></div></div>
+    <div class="the"><b>12 tháng gần nhất</b> <span class="muted" style="font-size:13px">(bấm 1 tháng để xem)</span>${muoiHai.slice().reverse().map(x => `<div class="ll-cot ${x.t === t ? 'on' : ''}" data-llt="${x.t}"><span>${+x.t.slice(5)}/${x.t.slice(2, 4)}</span><span class="vach"><i style="${x.lai >= 0 ? 'left:0' : 'right:0'};width:${Math.round(Math.abs(x.lai) / lon * 100)}%;background:${x.lai >= 0 ? '#2e9e6a' : '#d9534f'}"></i></span><span class="${x.lai >= 0 ? 'll-lai' : 'll-lo'}">${x.lai < 0 ? '−' : ''}${tien(Math.abs(x.lai))}</span></div>`).join('')}</div>
+    <button class="chinh" id="ll_in" style="width:100%;min-height:52px">🖨 In báo cáo tháng này</button>`;
+  const doiT = v => { if (!/^\d{4}-\d{2}$/.test(v)) return; LL_THANG = v; veLaiLo(); };
+  $('#ll_lui').onclick = () => doiT(thangCong(t, -1));
+  $('#ll_toi').onclick = () => doiT(thangCong(t, 1));
+  $('#ll_thang').onchange = e => doiT(e.target.value);
+  box.querySelectorAll('[data-llt]').forEach(d => d.onclick = () => doiT(d.dataset.llt));
+  box.querySelectorAll('[data-cpg]').forEach(c => c.onclick = () => { $('#cp_nd').value = c.dataset.cpg + ' ' + thangVN(t).toLowerCase(); $('#cp_tien').focus(); });
+  box.querySelectorAll('[data-xcp]').forEach(b => b.onclick = async () => {
+    const c = (S.chi_phi || []).find(x => x.id === +b.dataset.xcp);
+    if (!c || !confirm(`Xoá chi phí "${c.noi_dung}" ${tien(c.so_tien)}?`)) return;
+    try { await api('/api/chi_phi/' + c.id, 'DELETE'); await taiLai(); veLaiLo(); bao('Đã xoá'); } catch (e) { bao(e.message, 1); }
+  });
+  $('#cp_luu').onclick = async () => {
+    const tien_ = docTien($('#cp_tien').value), nd = $('#cp_nd').value.trim(), ng = $('#cp_ngay').value;
+    if (!nd) return bao('Nhập nội dung chi phí', 1);
+    if (isNaN(tien_) || !(tien_ > 0)) return bao('Nhập số tiền', 1);
+    try { await api('/api/chi_phi', 'POST', {ngay: ng, noi_dung: nd, so_tien: tien_}); await taiLai(); if (ng.slice(0, 7) !== LL_THANG) LL_THANG = ng.slice(0, 7); veLaiLo(); bao('Đã lưu chi phí'); } catch (e) { bao(e.message, 1); }
+  };
+  $('#ll_in').onclick = () => {
+    const ch = cuaHang();
+    inTrang(`<div style="font-family:Arial,sans-serif;color:#000;max-width:180mm;margin:0 auto"><h2 style="text-align:center;margin:0 0 2px">BÁO CÁO LÃI LỖ ${thangVN(t).toUpperCase()}</h2>${ch.ten ? `<div style="text-align:center;margin-bottom:8px">${esc(ch.ten)}</div>` : ''}${htmlLaiLo(r, true)}<div style="text-align:right;font-size:12px;color:#555">In ngày ${ngayVN(homNay())}</div></div>`, 'size:A4;margin:12mm');
+  };
+}
+
 // ---------- BAO SAP HET HANG (21/12) ----------
 // muc bao tung hang (bao_het): trong = theo muc chung, -1 = khong bao; muc chung luu theo trinh duyet (mac dinh 5)
 function mucChung() { const c = doc('bao_het_chung'); return c === null || c === '' || isNaN(+c) ? 5 : +c; }
